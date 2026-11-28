@@ -7035,3 +7035,127 @@ kutu yüzünden 401 dalının üç kontrolü.
   dokunulmadı. Değişen yalnızca istemcinin o yanıtı nasıl ANLATTIĞI.
 - **Müşteri / çözüm ortağı panelindeki `alert`ler** (`src/musteriPaneli.jsx`) duruyor: o
   kabuk uyarı yığınını hiç çizmiyor, bağlamak ayrı bir iş.
+
+## Güncelleme 192: Ayrılmış ve Dondurulmuş Markaların Kartları Operasyon Panosunda Gizlendi
+
+**Sorun.** Operasyon panosu belgedeki BÜTÜN iş kartlarını çiziyordu. Marka ayrılmış ya da
+dondurulmuş olsa bile kartları sütunlarda duruyor; "Teslim Edildi" sütunu aylarca
+birikiyor, hâlâ çalışılan markaların kartları arasında gözle ayıklamak gerekiyordu. Para
+tarafı bu ayrımı ilk günden yapıyordu (`computeLive` → `activeClients`), pano yapmıyordu.
+
+**Kullanıcının kararı — birebir uygulandı.** Marka `durum`u dört değer alıyor:
+`aktif` · `yeni` · `donduruldu` · `ayrildi`. **Gizlenen yalnızca `ayrildi` ve
+`donduruldu`; `yeni` GÖRÜNMEYE DEVAM EDİYOR.** Bu, `computeLive`daki mevcut
+`activeClients` tanımıyla birebir aynı — iki süzgecin ayrışmaması için bilerek.
+
+**Yapılan.**
+
+- **`lib/marka-aktifligi.js` (yeni, saf).** `markaAktifMi(client)` ·
+  `aktifMarkaAdlari(clients)` · `aktifMarkaninIsleri(isler, clients)` →
+  `{ gorunenler, gizlenen }`. `new Date`, `window`, `process.env` yok; girdi
+  değiştirilmiyor, her çağrı yeni dizi döndürüyor. Kural saf modülde çünkü **JSX'e gömülen
+  bir görünürlük kuralı Node'dan çağrılamıyor** ve bu projede aynı sınıftan dört hata çıktı
+  (`panoOnizlemesiVarMi`, `kartTuru`, ödeme hesabı, `onAltMetin`).
+- **FAIL-OPEN, fail-close DEĞİL.** Markası BOŞ olan ya da müşteri listesinde EŞLEŞMEYEN ad
+  taşıyan kart **gösterilir**; müşteri listesi hiç gelmemişse (ilk render, süzülmüş rol)
+  hiçbir kart gizlenmez. Kart yalnızca markasının ayrıldığı/dondurulduğu KESİN
+  bilindiğinde düşüyor. Gerekçe `references/para.md`'nin ölçülmüş dersi: markası
+  girilmemiş iş hiçbir markanın altına düşmez ve **sessizce kaybolur**.
+- **Ad eşleştirmesi uydurulmadı.** `lib/marka-kilidi.js`'e `markaKaydi(clients, markaAdi)`
+  eklendi ve `markaninIdsi` onun üzerine kuruldu (davranışı birebir aynı): iki ayrı gezinti
+  yazılmasın, Türkçe büyük/küçük harf ve çift boşluk toleransı ile aynı-anahtar
+  belirsizliğinde birebir yazıma dönme kuralı tek yerde kalsın.
+- **Süzgeç TEK yerde bağlı: `src/App.jsx` → `operasyonOrtakProps.jobs`.** İki kabuk
+  (yönetici + personel) aynı nesneden besleniyor, ikisi de otomatik aldı ve ikisinde de
+  çizildiği doğrulandı. **`gizlenenKartSayisi` prop'u** da aynı nesneden gidiyor.
+- **Gizlenen SÖYLENİYOR.** Panoda (Markalaşma dışındaki her görünümde) bir satır var:
+  "N kart gizlendi — markası ayrılmış ya da dondurulmuş. Kartlar silinmedi: markayı tekrar
+  aktif yaptığında hepsi geri gelir." Gizlenen yoksa hiçbir şey çizilmiyor. Renk `T`'den,
+  boşluk 12/16, radius 10, gölge yok; rakam mono.
+- **Yeni iş formlarındaki marka seçicisi pasif markayı önermiyor** (`YeniIsFormu`,
+  `TopluIsFormu`): açılan kart oluşur oluşmaz kaybolurdu. **Kart detay modalinde
+  süzülmüyor** — orada kartın kendi markası okunamaz hâle gelir ve `MarkaSeciciAlan`
+  "bu marka müşteri listende yok" uyarısını yanlış yere yazardı.
+
+**VERİ KAYBI YOK.** Kartlar silinmiyor, yalnızca çizilmiyor: `cekimIsleri` alanına hiç
+dokunulmuyor ve hiçbir yazma yapılmıyor. Stok motoru, aşama onarımı ve Drive tarafı
+belgedeki HAM listeyi okumaya devam ediyor. Marka tekrar `aktif` ya da `yeni` yapılınca
+kartlar aynen geri geliyor (t118 bölüm 7 bunu ölçüyor).
+
+**İki kabukta da çizildiği ölçüldü.** Yönetici ve personel kabukları aynı
+`operasyonOrtakProps` nesnesinden besleniyor; tarayıcı testinde ikisi de ayrı senaryo
+olarak açılıyor ve aynı dört kartı çizip aynı iki kartı gizliyor. Personel tarafının
+gerçek riski veri sözleşmesiydi: sunucu dar izinli personele müşteri kaydının yalnızca
+`{ id, ad, durum }` üçlüsünü gönderiyor (`api/data.js`) — süzgeç tam o `durum` alanına
+bakıyor ve personel fixture'ı bilerek o üçlüyle kuruldu.
+
+**Personel ekranı BİLEREK süzülmedi.** `Personel` ve `AylikIsRaporu` bileşenlerinin `jobs`
+prop'ları ham listeden besleniyor ve kodda yorumla işaretlendi: ayrılmış ya da dondurulmuş
+markada çalışmış freelancer'ın hak edişi oradan hesaplanıyor — süzülse **ödeme ekrandan
+kaybolurdu**. Kart gizlemek bir görünürlük kararı, ödeme kaydını gizlemek veri kaybıdır.
+
+**Testler.**
+
+- `testler/t118.mjs` (yeni) — **49 kontrol**, on bölüm, bölümler `await` edilerek ve
+  `BEKLENEN` bekçisiyle. Davranış sınanıyor, kaynak metni değil. Son bölüm **ikiz kuralı**
+  ölçüyor: `computeLive` esbuild ile çevrilip (t107'nin yöntemi) dört durumda aynı cevabı
+  verdiği doğrulanıyor — ayrışırlarsa test gürültülü kırılıyor. Karşılaştırmanın boş yere
+  geçmemesi için `computeLive`ın iki durumu gerçekten elediği ayrıca aranıyor.
+- `testler/tarayiciAcilis.mjs` — **iki yeni senaryo**, 196 → **235 kontrol** (on beş
+  senaryo). *operasyon panosu*: fixture dört durumu birden taşıyor + iki fail-open kartı;
+  kartlar panonun KENDİ alt ağacından, kartın görsel imzasıyla (3px sol kenarlık, renk
+  sabit yazılmadan) sayılıyor. Negatif iddialar (`ayrildi`/`donduruldu` kartı YOK)
+  `pano !== null` ve "4 kart çizildi" şartlarıyla birlikte duruyor ki boş yere geçmesinler.
+  Yatay kayma iki yerde: pano kendi içinde kayar (tasarım), sayfa gövdesi kaymaz.
+- *personel panosu* (ikinci yeni senaryo): aynı pano **İKİNCİ KABUKTA**. `operasyonOrtakProps`
+  iki yerde çiziliyor ve bu projede üç kez bir yetenek yalnızca bir role eklendi — "tek
+  yerden süzdüm, ikisi de alır" iddiası artık ÖLÇÜLÜYOR. Fixture bilerek EKSİK: sunucu dar
+  izinli personele müşteri kaydının yalnızca `{ id, ad, durum }` üçlüsünü gönderiyor
+  (`api/data.js`, `FULL_CLIENT_PERMS` dışı) ve süzgeç tam o `durum` alanına bakıyor; alan
+  sadeleştirmede düşseydi personelde hiçbir kart gizlenmezdi ve bunu yalnızca bu fixture
+  gösterebilirdi.
+- Süzgecin prop bağlantısını **yalnızca tarayıcı testi** görebiliyor; t118 modülü çağırıyor,
+  "panoda o kart gerçekten çizilmiyor" iddiasının tek bekçisi o senaryo.
+
+**Kırarak ölçüldü — iki ayrı bozma:**
+
+| Bozma | Düşen kontrol | Hangileri |
+|---|---|---|
+| **Fail-open kaldırıldı** (markası boş ve eşleşmeyen kart da gizleniyor: `!ad → true`, `kayit yoksa → true`) | **18** (t118'de 10, tarayıcıda 8) | t118: "markası BOŞ kart görünüyor" · "EŞLEŞMEYEN marka adı taşıyan kart görünüyor" · "gizlenen SAYISI doğru (2)" (4 çıktı) · "önce iki kart gizli" · "hiçbir kart gizli değil" · "bütün kartlar geri geldi" · "müşteri listesi YOKSA hiçbir kart gizlenmiyor" · "müşteri listesi BOŞSA…" · "listede null kayıtlar varken…" · "marka alanı metin değilse…" — tarayıcı: "4 kart çizildi" (2 çizildi) · "markası BOŞ kart çizildi" · "eşleşmeyen marka adlı kart çizildi" · "gizleme satırı yazıldı (2 kart)" (4 yazdı) · "gizleme satırı kategori değişince de duruyor" — personel panosunda ayrıca: "4 kart çizildi" · "markası BOŞ kart personelde de çizildi" · "gizleme satırı personel kabuğunda da yazıldı" |
+| **`yeni` de gizlenenlere eklendi** (`PASIF_DURUMLAR`'a `"yeni"`) | **17** (t118'de 9, tarayıcıda 8) | t118: "YENİ marka aktif sayılıyor" · "gizlenen durum listesi tam olarak iki tane" · "yalnızca aktif ve yeni markalar" · "YENİ markanın kartı GÖRÜNÜYOR" · "gizlenen SAYISI doğru (2)" (3 çıktı) · "önce iki kart gizli" · "hiçbir kart gizli değil" · "bütün kartlar geri geldi" · **"yeni — iki süzgeç aynı cevabı veriyor"** (ikiz kural ayrıştı) — tarayıcı: "4 kart çizildi" (3 çizildi) · "YENİ markanın kartı ÇİZİLDİ" · "pasif markalar pano marka seçicisinde de yok" · "gizleme satırı yazıldı (2 kart)" (3 yazdı) · "gizleme satırı kategori değişince de duruyor" — personel panosunda ayrıca: "4 kart çizildi" · "YENİ markanın kartı personelde de ÇİZİLDİ" · "gizleme satırı personel kabuğunda da yazıldı" |
+
+İki bozmada da **27 statik denetim ve derleme YEŞİL kaldı** (çıkış kodu 0) — yani bu
+kuralların tek bekçisi t118 ve tarayıcı senaryosu. Dosya `mktemp -d` ile yedeklendi,
+`md5sum` ile geri alındığı doğrulandı (`b3cbb0e9…` önce ve sonra aynı).
+
+**Dokunulmayanlar (bilerek).**
+
+- **`computeLive` ve hiçbir tutar hesabı değişmedi.** Ciro, kâr, ödeme durumu, ekstre,
+  stok: bugünkü rakamlar birebir aynı. Satır içi `activeClients` kuralı yerinde duruyor;
+  iki kopyanın birleştirilmesi ayrı bir iş (`marcus-design` §5: sapma temizliği davranış
+  değişikliğiyle aynı commit'te olmaz) ve t118 ayrışmayı yakalıyor.
+- Stok motoru, aşama onarımı, Drive tarafı, `PERMISSION_DATA_FIELDS`, `Card` radius'u ve
+  `api/` (11 fonksiyon) dokunulmadı.
+
+Zincir: 27 denetim ✓ · **2857 kontrol** (t1…t118) ✓ · derleme ✓ · tarayıcı **235 kontrol** ✓ ·
+`api/` 11 fonksiyon.
+
+### Ölçülemeyen / bilinen boşluklar
+
+- **Gizlenen sayısı KATEGORİ bazlı değil, kart listesinin TAMAMI hakkında.** Post
+  sekmesindeyken "2 kart gizlendi" yazarken o iki kart Reels olabilir. Satır bilerek
+  kategoriden bağımsız yazılıyor (panel geneli bir bilgi) ve tarayıcı senaryosu bu davranışı
+  ölçüyor; kategoriye göre saymak panoya ham listeyi de taşımak demekti.
+- **Süzgeç Operasyon panelinin BÜTÜN görünümlerini etkiliyor** — pano, Panom,
+  İstatistikler ve İş Takibi aynı `jobs` prop'undan besleniyor. Yani ayrılmış markada
+  yapılmış iş İş Takibi raporunda da görünmüyor. Bilgi satırı bu yüzden Markalaşma dışındaki
+  her görünümde çiziliyor; yine de "kim ne yaptı" raporunun geçmişi daralmış oldu.
+  Daraltmak istenmiyorsa yol, süzgeci yalnızca pano görünümüne uygulamak için panoya ham
+  listeyi ikinci bir prop olarak taşımaktır — ayrı bir karar.
+- **`aktifMarkaAdlari`'nın bugün tek tüketicisi t118.** Ad düzeyinde soru soran bir yüzey
+  (serbest yazılmış marka adı) henüz yok; işlev bu yüzden ölçülüyor ama üretimde
+  çağrılmıyor.
+- **`markaEslestirici` listede `null` bir müşteri kaydı varsa ÇÖKÜYOR** (`c.ad` okuması) —
+  t118 yazılırken bulundu. Yeni modül listeyi kendisi temizliyor (fail-open sözünü tutmak
+  için); paylaşılan eşleştiriciye dokunulmadı çünkü bütün çağıranlarını ilgilendirir ve
+  `computeLive` da aynı veride zaten çökerdi. Ayrı bir iş.

@@ -12,6 +12,7 @@ import { yetkiVar, ONAY_ASAMALARI } from "../lib/kart-yetkisi.js";
 import { topluAdlar, topluIsleriUret, adetiCoz, sonrakiNumara, cakisanAdlar, EN_FAZLA_TOPLU } from "../lib/toplu-kart.js";
 import { tasimaAdaylari, tasimaOzeti } from "../lib/toplu-tasima.js";
 import { markaninIdsi, trKucult } from "../lib/marka-kilidi.js";
+import { markaAktifMi } from "../lib/marka-aktifligi.js";
 import { panoSuzgeci } from "../lib/pano-suzgeci.js";
 import { gunlukAkis, kisiPanosu, uretimRaporu, kisiListesi, gunAnahtari, SAYILAN_ASAMALAR } from "../lib/is-takibi.js";
 /* PARA HESABI `lib/is-ucreti.js`'te — `.jsx` Node'da çalışmadığı için burada dururken
@@ -436,6 +437,13 @@ function PersonelSecici({ value, onChange, personelRosteri }) {
  * Artık listeden seçiliyor: yazım farkı doğması mümkün değil. Müşteri olmayan işler için
  * "Diğer" seçeneği duruyor, o zaman serbest metin alanı açılıyor.
  */
+/* SÜZME BURADA DEĞİL, ÇAĞRI YERİNDE.
+ *
+ * Yeni iş formları bu bileşene YALNIZCA AKTİF markaları veriyor (aşağıda, `YeniIsFormu`
+ * ve `TopluIsFormu`); kart detay modali ise TAM listeyi veriyor. Süzgeç bileşenin içine
+ * yazılsaydı detay modalinde de çalışır ve ayrılmış bir markanın kartı açıldığında kendi
+ * markası listede bulunmaz, aşağıdaki "müşteri listende yok" uyarısı YANLIŞ yere çıkardı
+ * — kartın kendi markası okunamaz hâle gelirdi. */
 function MarkaSeciciAlan({ clients, deger, onDegis }) {
   const adlar = (clients || []).map((c) => c.ad);
   const listedeVar = adlar.some((a) => a === deger);
@@ -495,6 +503,11 @@ function YeniIsFormu({ clients, subeler, personelRosteri, varsayilanKategori, on
   const markaId = markaninIdsi(clients, v.marka);
   const markaSubeleri = markaninSubeleri(subeler, markaId);
   const markaSec = (x) => setV((s) => ({ ...s, marka: x, sadeceSubeler: [] }));
+  /* SEÇİCİDE YALNIZCA AKTİF MARKALAR. Ayrılmış ya da dondurulmuş markaya kart
+   * açılabilseydi kart OLUŞUR OLUŞMAZ panodan kaybolurdu — aynı süzgeç onu gizliyor
+   * (`lib/marka-aktifligi.js`). Şube kapsamı yine TAM listeden çözülüyor (yukarıdaki
+   * `markaId`): kapsam çözümü bir görünürlük kararı değil. */
+  const secilebilirMarkalar = (clients || []).filter((c) => markaAktifMi(c));
   return (
     <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 14, padding: 16, marginBottom: 16 }}>
       <label style={labelStyle}>Kategori</label>
@@ -510,7 +523,7 @@ function YeniIsFormu({ clients, subeler, personelRosteri, varsayilanKategori, on
         ))}
       </div>
       <div className="marcus-field-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
-        <MarkaSeciciAlan clients={clients} deger={v.marka} onDegis={markaSec} />
+        <MarkaSeciciAlan clients={secilebilirMarkalar} deger={v.marka} onDegis={markaSec} />
         <div><label style={labelStyle}>İçerik / Talep Türü</label><input style={inputStyle} placeholder={video ? "örn. Reels, Ürün Fotoğrafı" : "örn. Post Tasarımı, Banner"} value={v.icerikTuru} onChange={(e) => set("icerikTuru", e.target.value)} /></div>
         {video && <div><label style={labelStyle}>Çekim Tarihi</label><input type="date" style={inputStyle} value={v.cekimTarihi} onChange={(e) => set("cekimTarihi", e.target.value)} /></div>}
         <div><label style={labelStyle}>Teslim Tarihi</label><input type="date" style={inputStyle} value={v.teslimTarihi} onChange={(e) => set("teslimTarihi", e.target.value)} /></div>
@@ -585,6 +598,11 @@ function TopluIsFormu({ clients, subeler, personelRosteri, varsayilanKategori, m
   const video = cekimVarMi(v.kategori);
   const markaId = markaninIdsi(clients, v.marka);
   const markaSubeleri = markaninSubeleri(subeler, markaId);
+  /* SEÇİCİDE YALNIZCA AKTİF MARKALAR — `YeniIsFormu`dakiyle aynı sebep: pasif markaya
+   * açılan kart oluşur oluşmaz panodan kaybolurdu. Numaralandırmanın beslendiği
+   * `mevcutIsler` panonun süzülmüş listesi; seçilebilen marka AKTİF olduğu için o
+   * markanın hiçbir kartı süzgeçte düşmez, yani seri aynı yerden devam eder. */
+  const secilebilirMarkalar = (clients || []).filter((c) => markaAktifMi(c));
   /* BAŞLANGIÇ AŞAMASI. İş her zaman akışın başından başlamıyor: inisiyatif ajansta olan
    * markada içerik hazır geliyor, kart doğrudan "Onaylandı" açılmalı. Liste kategorinin
    * KENDİ aşama dizisinden geliyor — uydurma bir aşama stok motorunu yanlış yöne
@@ -623,7 +641,7 @@ function TopluIsFormu({ clients, subeler, personelRosteri, varsayilanKategori, m
         ))}
       </div>
       <div className="marcus-field-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
-        <MarkaSeciciAlan clients={clients} deger={v.marka} onDegis={(x) => setV((st) => ({ ...st, marka: x, sadeceSubeler: [] }))} />
+        <MarkaSeciciAlan clients={secilebilirMarkalar} deger={v.marka} onDegis={(x) => setV((st) => ({ ...st, marka: x, sadeceSubeler: [] }))} />
         <div>
           <label style={labelStyle}>Ad tabanı</label>
           <input style={inputStyle} value={v.taban} onChange={(e) => set("taban", e.target.value)} placeholder="örn. Post" />
@@ -2998,7 +3016,11 @@ export function AylikIsRaporu({ jobs, ucretler, onSaveUcret, ucretDetaylari, onS
 /* ------------------------------------------------------------------ */
 /* ANA BİLEŞEN                                                           */
 /* ------------------------------------------------------------------ */
-export default function CekimEditTakibi({ acilacakIsId, onKartAcildi, role, clients, subeler, planlar, jobs, personelRosteri, onRefreshRoster, onAddJob, onAddJobs, onTopluMedya, onTopluAsama, onTopluTasi, onUpdateJob, onDeleteJob, girisYapanAd, islemYetkisi = true, kartYetkileri, isUcretleri, onSaveIsUcreti, isUcretDetaylari, onSaveIsUcretDetayi, avanslar, hesaplar, onAddAvans, onDeleteAvans, markalasmaSurecleri, onToggleMarkalasmaGorev, onSetMarkalasmaYonetici, onAddMarkalasmaGorev, onCompleteMarkalasmaSureci, onDeleteMarkalasmaSureci, markaYoneticisiMi, firmaAdi }) {
+/* `gizlenenKartSayisi`: ayrılmış/dondurulmuş markası olduğu için ÇİZİLMEYEN kart sayısı.
+ * Süzgeç `src/App.jsx`te (`lib/marka-aktifligi.js`) uygulanıyor; bu bileşen sayıyı
+ * EKRANA YAZMAK için alıyor. Kart sessizce düşmüyor — kullanıcı neyi görmediğini ve
+ * nasıl geri getireceğini okuyor. */
+export default function CekimEditTakibi({ acilacakIsId, onKartAcildi, role, clients, subeler, planlar, jobs, gizlenenKartSayisi, personelRosteri, onRefreshRoster, onAddJob, onAddJobs, onTopluMedya, onTopluAsama, onTopluTasi, onUpdateJob, onDeleteJob, girisYapanAd, islemYetkisi = true, kartYetkileri, isUcretleri, onSaveIsUcreti, isUcretDetaylari, onSaveIsUcretDetayi, avanslar, hesaplar, onAddAvans, onDeleteAvans, markalasmaSurecleri, onToggleMarkalasmaGorev, onSetMarkalasmaYonetici, onAddMarkalasmaGorev, onCompleteMarkalasmaSureci, onDeleteMarkalasmaSureci, markaYoneticisiMi, firmaAdi }) {
   const [staffName, setStaffNameState] = useState(girisYapanAd || getStaffName());
   const [view, setView] = useState(role === "staff" ? "panom" : "pano");
   /* Varsayılan sekme LİSTEDEN geliyor. Bir süre "Video" yazılıydı: kategori adı
@@ -3279,6 +3301,26 @@ export default function CekimEditTakibi({ acilacakIsId, onKartAcildi, role, clie
         </div>
       )}
 
+      {/* GİZLENEN KART SESSİZCE DÜŞMÜYOR — SÖYLENİYOR.
+        * Ayrılmış/dondurulmuş markanın kartları çizilmiyor (`lib/marka-aktifligi.js`,
+        * süzgeç `src/App.jsx`te). Sayıyı yazmayan bir süzgeç kullanıcıya "işim
+        * kayboldu" dedirtirdi; bu yüzden kaç kartın gizlendiği ve NASIL GERİ GELECEĞİ
+        * yazıyor. Gizlenen yoksa hiçbir şey çizilmiyor.
+        * Süzgeç kart listesini okuyan BÜTÜN görünümleri etkiliyor (pano, Panom,
+        * İstatistikler, İş Takibi), bu yüzden satır Markalaşma dışındaki her
+        * görünümde duruyor — yalnızca panoya yazmak diğerlerinde sessiz düşüş olurdu. */}
+      {view !== "markalasma" && Number(gizlenenKartSayisi) > 0 && (
+        <div style={{ marginBottom: 12, padding: "12px 16px", borderRadius: 10,
+          background: C.panel, border: `1px solid ${C.border}`,
+          fontSize: 13, lineHeight: 1.6, color: C.textDim }}>
+          <span style={{ fontFamily: "IBM Plex Mono, monospace", fontWeight: 700, color: C.text }}>
+            {gizlenenKartSayisi}
+          </span>{" "}
+          kart gizlendi — markası ayrılmış ya da dondurulmuş. Kartlar silinmedi:
+          markayı tekrar aktif yaptığında hepsi geri gelir.
+        </div>
+      )}
+
       {view === "panom" && role === "staff" && <PersonelPaneli jobs={isler} staffName={staffName} onOpen={setAcikIs} />}
 
       {view === "istatistik" && role === "owner" && <YoneticiIstatistik jobs={isler} />}
@@ -3385,6 +3427,9 @@ export default function CekimEditTakibi({ acilacakIsId, onKartAcildi, role, clie
       {acikIs && (
         <IsDetayModal
           job={isler.find((j) => j.id === acikIs.id) || acikIs}
+          /* TAM müşteri listesi — BİLEREK süzülmemiş. Kartın kendi markası pasif olsa
+            * bile detayda görünmeye devam etmeli (şube kapsamı ve marka adı oradan
+            * okunuyor); süzülse kart kendi markasını okuyamaz hâle gelirdi. */
           clients={clients}
           subeler={subeler}
           planlar={planlar}

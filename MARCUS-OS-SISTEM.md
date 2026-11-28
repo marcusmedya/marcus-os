@@ -37,7 +37,7 @@ Kod ve arayüz tamamen Türkçe — değişken ve fonksiyon adları dahil.
 | `src/` | React arayüzü (Vite ile derlenir) |
 | `api/` | Serverless fonksiyonlar — **her dosya bir fonksiyon**, Hobby sınırı 12 |
 | `lib/` | Ortak mantık — hem `api/` hem `src/` buradan import eder, **fonksiyon sayılmaz** |
-| `testler/` | 117 test dosyası (t1…t117) + 27 statik denetim betiği |
+| `testler/` | 118 test dosyası (t1…t118) + 27 statik denetim betiği |
 | `.claude/` | Claude Code katmanı — komutlar, ajanlar ve uzmanlık skill'leri (denetim 26 bayatlamayı sınar) |
 
 En büyük dosyalar: `src/App.jsx` (9.653), `src/CekimEditTakibi.jsx` (2.734),
@@ -187,6 +187,7 @@ Artık **tanımsızsa kimse giremez.**
 | `stok.js` | Stok motoru: onaya göre artış/düşüş, şube stoğu, toplu kayıp freni |
 | `stok-mutabakat.js` | Kartlardan olması gereken stok + kayıtlıyla fark — **yalnızca okur** |
 | `pano-suzgeci.js` | Operasyon panosu kategori + marka süzgeci |
+| `marka-aktifligi.js` | **Ayrılmış/dondurulmuş markanın kartları panoda ÇİZİLMEZ** — `ayrildi` ve `donduruldu` gizlenir, `yeni` GÖRÜNÜR kalır (kullanıcının kararı). Kart SİLİNMEZ: yalnızca görünürlük, marka tekrar aktif olunca hepsi geri gelir. Fail-open — markası boş ya da müşteri listesinde eşleşmeyen kart GÖSTERİLİR; ad eşleştirmesi `markaninIdsi` ile aynı (`markaKaydi`). Gizlenen SAYISI döner, ekran onu yazar. Aynı kural `computeLive`da satır içi de duruyor ve bilerek ikizdir (t118 ikisini karşılaştırır) (**saf**) |
 | `sube-kullanimi.js` | Şube bazlı içerik kullanımı — durum, özet, listeler, müşteri satırları |
 | `musteri-gorunumu.js` | **Müşteri ve çözüm ortağı görünümünün tek kaynağı** |
 | `drive-tasima.js` | Klasör ağacı, dosya/klasör taşıma, kart klasörü, önizleme, çöpe atma |
@@ -324,7 +325,7 @@ personel) · **musteri** (müşteri paneli).
 | Para → Ödeme Takvimi | Tahsilat takibi, ödeme günü, hatırlatma |
 | Para → Personel | Ücret, avans, iş başı ödeme, freelancer |
 | Para → Birikim | Fon takibi |
-| **Üretim** → Operasyon | İş kartları panosu (Video / Fotoğraf / Carousel / Grafik Tasarım) |
+| **Üretim** → Operasyon | İş kartları panosu (Video / Fotoğraf / Carousel / Grafik Tasarım). Ayrılmış/dondurulmuş markanın kartları çizilmez (`lib/marka-aktifligi.js`), kaç kartın gizlendiği ekranda yazar |
 | Üretim → Çekim | Çekim gereken markalar (şube dökümüyle) |
 | Üretim → Günlük Kontrol | Bugün paylaşılması gerekenler |
 | Üretim → Paylaşımlar | Haftalık plan ızgarası, marka ve şube stokları |
@@ -374,7 +375,8 @@ panel senkron hatasına yol açtı.
 | Stok artışı/düşüşü, şube stoğu | `lib/stok.js` |
 | Şube bazlı kullanım | `lib/sube-kullanimi.js` |
 | Müşteri ve ortak görünümü | `lib/musteri-gorunumu.js` |
-| Marka adı → marka kimliği | `markaninIdsi` (`lib/marka-kilidi.js`) |
+| Marka adı → marka kimliği / müşteri kaydı | `markaninIdsi` · `markaKaydi` (`lib/marka-kilidi.js`) |
+| Markanın kartları panoda çizilir mi | `lib/marka-aktifligi.js` |
 | Kartı kim işleyebilir | `lib/is-yetkisi.js` |
 | Drive klasör ağacı ve taşıma | `lib/drive-tasima.js` |
 

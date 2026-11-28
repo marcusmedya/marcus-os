@@ -427,6 +427,105 @@ const SAHTE_YANIT_UYELIK = () => ({
  * İki metin birden aranıyor: tek bir kelime başka bir ekranda da geçebilir. */
 const GIRIS_EKRANI_IMZASI = ["Şifreyle Gir", "Beni hatırla"];
 
+/* ── OPERASYON PANOSU: AYRILMIŞ/DONDURULMUŞ MARKANIN KARTI ÇİZİLMİYOR ────────────
+ *
+ * Neden ayrı bir belge ve ayrı bir senaryo: süzgeç `lib/marka-aktifligi.js`'te ve t118
+ * onu ÇAĞIRARAK ölçüyor — ama "çağrıldığında doğru cevap veriyor" ile "panoda gerçekten
+ * o kart çizilmiyor" ayrı iki iddia. Aradaki bağ bir PROP BAĞLANTISI (`src/App.jsx` →
+ * `operasyonOrtakProps.jobs`) ve bu projede prop bağlantısını hiçbir Node katmanı
+ * göremiyor (`onAltMetin` hatası tam buradan çıktı: prop kaldırıldığında 0 kontrol
+ * düştü). Panoyu gerçekten çizen tek katman bu.
+ *
+ * Fixture AYIRT EDİCİ olmak zorunda — dört durum da temsil ediliyor:
+ *   · `aktif`      → kartı ÇİZİLİR
+ *   · `yeni`       → kartı ÇİZİLİR (kullanıcının kararı; en önemli kontrol)
+ *   · `donduruldu` → kartı ÇİZİLMEZ
+ *   · `ayrildi`    → kartı ÇİZİLMEZ
+ * Ayrıca iki FAIL-OPEN kartı: markası BOŞ olan ve müşteri listesinde EŞLEŞMEYEN ad
+ * taşıyan kart. İkisi de çizilmeli; gizlenseler sessizce kaybolurlardı.
+ *
+ * Kartların hepsi `Reels` ve panonun varsayılan sekmesi de Reels: aksi hâlde kartlar
+ * başka bir kategoride kalır ve senaryo "çizilmedi" derken aslında hiç bakmamış olurdu.
+ * Aşamalar gerçek Reels aşamaları (`lib/asamalar.js`); uydurma bir aşama onarımla
+ * akışın başına çekilir ve kart yine görünürdü ama sebebi okunmaz olurdu.
+ *
+ * TARİHTEN BAĞIMSIZ: süzgeç yalnızca `durum` alanına bakıyor, `new Date()`e hiç
+ * bakmıyor — bu senaryo aylar sonra da aynı sonucu verir. Adlar bilerek gerçek dışı. */
+const PANO_AKTIF = "Calisan Kafe (TEST)";
+const PANO_YENI = "Yeni Baslayan Kafe (TEST)";
+const PANO_DONUK = "Donuk Market (TEST)";
+const PANO_AYRILAN = "Giden Butik (TEST)";
+const PANO_ESLESMEYEN = "Listede Olmayan Marka (TEST)";
+/* Kartı DOM'da ayırt etmenin yolu: pano kartı başlıkta MARKAYI, altında `icerikTuru`yu
+ * yazıyor. Markası boş kartın başlığı da boş olduğu için onu yalnızca içerik türünden
+ * tanıyabiliyoruz — bu yüzden her kartın türü tekil. */
+const PANO_MARKASIZ_ETIKET = "Markasiz Kart (TEST)";
+const PANO_ESLESMEYEN_ETIKET = "Eslesmeyen Kart (TEST)";
+const PANO_GORUNEN_KART = 4;   // aktif + yeni + markasız + eşleşmeyen
+const PANO_GIZLENEN_KART = 2;  // dondurulmuş + ayrılmış
+
+const panoMarkasi = (id, ad, durum) => ({
+  id, ad, name: ad, kategori: "Kafe", durum, aylikUcret: 10000, odemeGunu: 1,
+  baslangic: ayGeriye(3), maliyetler: [], odemeKayitlari: [], faturalar: [], ucretGecmisi: [],
+});
+const panoKarti = (id, marka, icerikTuru, asama) => ({
+  id, no: Number(String(id).replace(/\D/g, "")) || 1, icerikAdi: icerikTuru,
+  marka, icerikTuru, kategori: "Reels", asama,
+  oncelik: "Normal", teslimTarihi: "", kameraman: "", editor: "",
+  medya: [], gecmis: [], editliDosyaLink: "",
+});
+
+const SAHTE_YANIT_PANO = () => ({
+  role: "owner",
+  data: {
+    ...SAHTE_BELGE,
+    clients: [
+      panoMarkasi("sahte-pano-aktif", PANO_AKTIF, "aktif"),
+      panoMarkasi("sahte-pano-yeni", PANO_YENI, "yeni"),
+      panoMarkasi("sahte-pano-donuk", PANO_DONUK, "donduruldu"),
+      panoMarkasi("sahte-pano-ayrilan", PANO_AYRILAN, "ayrildi"),
+    ],
+    cekimIsleri: [
+      panoKarti("pano-kart-1", PANO_AKTIF, "Aktif Kart (TEST)", "Çekim Planlandı"),
+      panoKarti("pano-kart-2", PANO_YENI, "Yeni Marka Karti (TEST)", "Edit Bekliyor"),
+      panoKarti("pano-kart-3", PANO_DONUK, "Donuk Kart (TEST)", "Onaylandı"),
+      panoKarti("pano-kart-4", PANO_AYRILAN, "Giden Kart (TEST)", "Teslim Edildi"),
+      panoKarti("pano-kart-5", "", PANO_MARKASIZ_ETIKET, "Çekim Planlandı"),
+      panoKarti("pano-kart-6", PANO_ESLESMEYEN, PANO_ESLESMEYEN_ETIKET, "Edit Bekliyor"),
+    ],
+  },
+});
+
+/* ── AYNI PANO, PERSONEL KABUĞUNDA ───────────────────────────────────────────────
+ *
+ * Operasyon paneli İKİ YERDE çiziliyor (yönetici + personel) ve ortak prop'lar tek
+ * nesnede (`operasyonOrtakProps`) toplanıyor. Bu projede tam burada üç kez bir yetenek
+ * yalnızca BİR role eklendi ve diğerinde hiç görünmedi. Süzgeç o nesneye bağlandığı için
+ * ikisinin de alması BEKLENİYOR — bu senaryo onu ÖLÇÜYOR.
+ *
+ * ASIL RİSK FİXTURE'DA: sunucu dar izinli personele müşteri kaydının TAMAMINI değil
+ * `{ id, ad, durum }` üçlüsünü gönderiyor (`api/data.js`, `FULL_CLIENT_PERMS` dışındaki
+ * izinler). Süzgeç `durum` alanına bakıyor; o alan sadeleştirmede düşseydi personel
+ * kabuğunda hiçbir kart gizlenmezdi ve bunu yalnızca bu fixture gösterebilir. Bu yüzden
+ * belge BİLEREK EKSİK ve `clients` kayıtları tam olarak o üç alanı taşıyor
+ * (`marcus-dogrulama` §3: personel senaryosunda fixture eksik OLMALI). */
+const PANO_PERSONEL = "Deneme Operasyoncu (TEST)";
+
+const SAHTE_YANIT_PANO_PERSONEL = () => ({
+  role: "staff",
+  staffName: PANO_PERSONEL,
+  data: {
+    staffPermissions: { ...IZIN_KAPALI, cekimEdit: true, kartAcma: true },
+    firmaAdi: "Deneme Ajans (TEST)", _v: 0, _alanSurumleri: {},
+    // PERMISSION_DATA_FIELDS.cekimEdit — fazlası YOK.
+    clients: SAHTE_YANIT_PANO().data.clients.map((c) => ({ id: c.id, ad: c.ad, durum: c.durum })),
+    cekimIsleri: SAHTE_YANIT_PANO().data.cekimIsleri,
+    markalasmaSurecleri: [],
+    musteriIcerikleri: [],
+    personelRosteri: [{ ad: PANO_PERSONEL, email: "" }],
+  },
+});
+
 /* Finans sekmelerinin ADLARI tek yerde: üç senaryo da aynı listeyi kullanıyor ve sekme
  * eklenince tek satır değişir. "Doğrulama" bilerek YOK — personel onu görmemeli. */
 const PERSONEL_SEKMELERI = ["Özet", "Gelir-Gider", "Ay Ay Karşılaştırma",
@@ -1688,6 +1787,214 @@ async function yazmaHatasiEtkilesimi({ sayfa, ad }) {
     kutular.length === 0, kutular.join(" | ").slice(0, 160));
 }
 
+/* ── OPERASYON PANOSU — OKUYUCU ──────────────────────────────────────────────────
+ *
+ * ÇIPA: panonun kendi kutusu — yatay kaydırılan (`overflowX: auto`) esnek satır, içinde
+ * Reels akışının İKİ aşama başlığı birden geçiyor. Satır içi stil METNİNE ya da sınıf
+ * adına bakılmıyor (stil düzenlenince sessizce kopmasın), hesaplanmış stile bakılıyor.
+ * Kutu bulunamazsa `null` döner ve kontroller DÜŞER — sessizce geçmesindense gürültülü
+ * kırılsın.
+ *
+ * KARTIN GÖRSEL İMZASI: 3px SOL KENARLIK (`IsKarti`, aciliyet rengi). Renk SABİT
+ * YAZILMIYOR — aciliyet/tema değişince kopmasın. Sayım ve metinler yalnızca panonun
+ * KENDİ alt ağacından okunuyor: sayfanın tamamına bakan bir çıpa, arkadaki marka
+ * seçicisinden ya da menüden gelen metinle "kart çizildi" iddiasını boş yere geçirirdi.
+ *
+ * Gizleme satırı panonun DIŞINDA (kutunun üstünde) olduğu için ayrıca okunuyor; metni
+ * bu bileşene özgü olduğu için `#root` içinde aranması yeterli. */
+const panoOkuyucu = (sayfa) => () => sayfa.evaluate(() => {
+  const kok = document.getElementById("root");
+  if (!kok) return null;
+  const pano = [...kok.querySelectorAll("div")].find((d) => {
+    const s = getComputedStyle(d);
+    const metin = d.innerText || "";
+    return s.display === "flex" && s.overflowX === "auto"
+      && metin.includes("Edit Bekliyor") && metin.includes("Teslim Edildi");
+  });
+  if (!pano) return null;
+
+  const kartlar = [...pano.querySelectorAll("div")]
+    .filter((d) => getComputedStyle(d).borderLeftWidth === "3px")
+    .map((d) => (d.innerText || "").replace(/\s+/g, " ").trim());
+
+  /* Gizleme satırı: metni taşıyan EN KÜÇÜK öğe (iç içe kaplardan en derini). */
+  const gizliSatirlari = [...kok.querySelectorAll("div")]
+    .filter((d) => (d.innerText || "").includes("kart gizlendi"));
+  const gizliSatiri = gizliSatirlari.length
+    ? (gizliSatirlari[gizliSatirlari.length - 1].innerText || "").replace(/\s+/g, " ").trim()
+    : null;
+
+  /* Pano marka seçicisi: ilk seçeneği "Tüm markalar" ile başlayan <select>. */
+  const secici = [...kok.querySelectorAll("select")].find(
+    (s) => s.options.length > 0 && (s.options[0].textContent || "").startsWith("Tüm markalar"),
+  );
+
+  return {
+    panoMetni: pano.innerText || "",
+    kartlar,
+    gizliSatiri,
+    seciciSecenekleri: secici ? [...secici.options].map((o) => (o.textContent || "").trim()) : null,
+    /* Panonun KENDİ kaydırma bölgesi. Burada pozitif taşma bir KUSUR DEĞİL, tasarımın
+     * kendisi: on sütun yan yana sığmaz ve pano kendi içinde kayar. Ölçülmesinin sebebi
+     * aşağıdaki kontrolün boş yere geçmemesi — taşma hiç yoksa "belge kaymıyor" iddiası
+     * hiçbir şey sınamaz (`marcus-dogrulama` §3'teki tuzak). */
+    panoTasmasi: pano.scrollWidth - pano.clientWidth,
+  };
+});
+
+async function panoEtkilesimi({ sayfa, ad }) {
+  const panoyuOku = panoOkuyucu(sayfa);
+  const pano = await panoyuOku();
+  const kartMetni = pano ? pano.kartlar.join(" | ") : "";
+
+  kontrol(`${ad}: pano çizildi (aşama sütunları + kartlar)`,
+    pano !== null && pano.kartlar.length > 0,
+    pano === null ? "pano kutusu DOM'da bulunamadı" : "hiç kart çizilmemiş");
+  kontrol(`${ad}: ${PANO_GORUNEN_KART} kart çizildi`,
+    pano !== null && pano.kartlar.length === PANO_GORUNEN_KART,
+    pano === null ? "pano yok" : `çizilen: ${pano.kartlar.length} → ${kartMetni}`);
+
+  /* ── ÇİZİLMESİ GEREKENLER ─────────────────────────────────────────────────── */
+  kontrol(`${ad}: YENİ markanın kartı ÇİZİLDİ (kullanıcının kararı)`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_YENI)),
+    `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: AKTİF markanın kartı çizildi`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_AKTIF)),
+    `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: markası BOŞ kart çizildi (fail-open)`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_MARKASIZ_ETIKET)),
+    `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: müşteri listesinde eşleşmeyen marka adlı kart çizildi (fail-open)`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_ESLESMEYEN_ETIKET)),
+    `kartlar: ${kartMetni}`);
+
+  /* ── ÇİZİLMEMESİ GEREKENLER ───────────────────────────────────────────────────
+   * NEGATİF iddia: pano hiç çizilmezse de o kart yoktur. Bu yüzden her iki kontrol
+   * `pano !== null` şartını taşıyor ve aynı senaryoda çizilen kart sayısı da aranıyor —
+   * yukarıdaki dört kontrol bu ikisinin boş yere geçmesini engelliyor. */
+  kontrol(`${ad}: AYRILMIŞ markanın kartı ÇİZİLMEDİ`,
+    pano !== null && !pano.panoMetni.includes(PANO_AYRILAN)
+      && !pano.kartlar.some((x) => x.includes("Giden Kart")),
+    pano === null ? "pano yok" : `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: DONDURULMUŞ markanın kartı ÇİZİLMEDİ`,
+    pano !== null && !pano.panoMetni.includes(PANO_DONUK)
+      && !pano.kartlar.some((x) => x.includes("Donuk Kart")),
+    pano === null ? "pano yok" : `kartlar: ${kartMetni}`);
+  /* Pasif marka SEÇİCİDE de yok: seçici panodaki kartlardan türüyor. Olsaydı kullanıcı
+   * markayı seçip bomboş bir pano görürdü. */
+  kontrol(`${ad}: pasif markalar pano marka seçicisinde de yok`,
+    pano !== null && pano.seciciSecenekleri !== null
+      && !pano.seciciSecenekleri.some((x) => x.includes(PANO_AYRILAN) || x.includes(PANO_DONUK))
+      && pano.seciciSecenekleri.some((x) => x.includes(PANO_YENI)),
+    pano === null ? "pano yok" : JSON.stringify(pano.seciciSecenekleri));
+
+  /* ── GİZLENEN SÖYLENİYOR ──────────────────────────────────────────────────────
+   * Sessizce düşen kart bu projede en pahalı hata sınıfı: kullanıcı "işim kayboldu"
+   * der ve kimse sebebini bulamaz. Satır hem SAYIYI hem NE YAPILACAĞINI yazmalı. */
+  kontrol(`${ad}: gizleme satırı yazıldı (${PANO_GIZLENEN_KART} kart)`,
+    pano !== null && pano.gizliSatiri !== null
+      && pano.gizliSatiri.includes(`${PANO_GIZLENEN_KART} kart gizlendi`),
+    pano === null ? "pano yok" : `satır: ${pano.gizliSatiri}`);
+  kontrol(`${ad}: gizleme satırı SEBEBİ ve geri getirme yolunu söylüyor`,
+    pano !== null && pano.gizliSatiri !== null
+      && /ayrılmış|dondurulmuş/.test(pano.gizliSatiri)
+      && pano.gizliSatiri.includes("silinmedi")
+      && pano.gizliSatiri.includes("aktif"),
+    pano === null ? "pano yok" : `satır: ${pano.gizliSatiri}`);
+
+  /* ── YATAY KAYMA İKİ YERDE ────────────────────────────────────────────────────
+   * Pano KENDİ içinde kayar (on sütun yan yana sığmaz) — bu kusur değil, tasarım.
+   * Ölçülen şey taşmanın panonun İÇİNDE kalması: sayfa gövdesi asla yatay kaymaz. */
+  const kayma = await sayfa.evaluate(() => ({
+    belge: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    govde: document.body.scrollWidth - document.body.clientWidth,
+  }));
+  kontrol(`${ad}: yatay kayma panonun İÇİNDE kaldı (sayfa gövdesi kaymıyor)`,
+    kayma.belge <= 0 && kayma.govde <= 0 && pano !== null && pano.panoTasmasi > 0,
+    `belge: ${kayma.belge}px, gövde: ${kayma.govde}px, pano: ${pano === null ? "yok" : pano.panoTasmasi + "px"}`);
+
+  /* ── KATEGORİ DEĞİŞİNCE SATIR DURUYOR ────────────────────────────────────────
+   * Gizleme kart listesinin TAMAMI hakkında, seçili kategori hakkında değil: başka
+   * sekmeye geçince kaybolsaydı kullanıcı eksikliği yalnızca bir sekmeye bağlı sanardı.
+   * Aynı tıklama panonun yeniden çizilmesini de sınıyor (bu senaryonun sonunda
+   * etkileşim sonrası JS/konsol hatası kontrolleri çalışıyor). */
+  let gecisHatasi = null;
+  try {
+    await sayfa.locator("button").filter({ hasText: /^Post$/ }).first().click({ timeout: 20000 });
+    await sayfa.waitForFunction(
+      () => !(document.getElementById("root").innerText || "").includes("Edit Bekliyor"),
+      null, { timeout: 20000 },
+    );
+  } catch (e) {
+    gecisHatasi = e.message.split("\n")[0];
+  }
+  const sonra = await sayfa.evaluate(() => {
+    const kok = document.getElementById("root");
+    return kok ? (kok.innerText || "") : "";
+  });
+  kontrol(`${ad}: Post sekmesine geçildi (Reels kartları gitti)`,
+    gecisHatasi === null && !sonra.includes("Edit Bekliyor"),
+    gecisHatasi || `ekranda: "${sonra.slice(0, 120).replace(/\s+/g, " ")}…"`);
+  kontrol(`${ad}: gizleme satırı kategori değişince de duruyor`,
+    sonra.includes(`${PANO_GIZLENEN_KART} kart gizlendi`),
+    `ekranda: "${sonra.slice(0, 160).replace(/\s+/g, " ")}…"`);
+
+  if (pano) console.log(`     panodan: "${kartMetni.slice(0, 160)}…"`);
+}
+
+/* ── AYNI PANO, PERSONEL KABUĞUNDA ──────────────────────────────────────────────
+ *
+ * Personelde varsayılan görünüm "Panom" (yalnızca kendi işleri), bu yüzden pano "Tüm
+ * İşler" düğmesiyle açılıyor. Ölçülen şey yönetici senaryosunun TEKRARI DEĞİL: aynı
+ * süzgecin İKİNCİ kabukta da uygulandığı ve sunucunun personele gönderdiği
+ * sadeleştirilmiş müşteri kaydının (`{ id, ad, durum }`) kuralı besleyebildiği. */
+async function personelPanoEtkilesimi({ sayfa, ad }) {
+  const panoyuOku = panoOkuyucu(sayfa);
+
+  let acmaHatasi = null;
+  try {
+    await sayfa.locator("button").filter({ hasText: "Tüm İşler" }).first().click({ timeout: 20000 });
+    await sayfa.waitForFunction(
+      () => (document.getElementById("root").innerText || "").includes("Edit Bekliyor"),
+      null, { timeout: 20000 },
+    );
+  } catch (e) {
+    acmaHatasi = e.message.split("\n")[0];
+  }
+
+  const pano = await panoyuOku();
+  const kartMetni = pano ? pano.kartlar.join(" | ") : "";
+
+  kontrol(`${ad}: personel kabuğunda pano çizildi ("Tüm İşler")`,
+    acmaHatasi === null && pano !== null && pano.kartlar.length > 0,
+    acmaHatasi || (pano === null ? "pano kutusu DOM'da bulunamadı" : "hiç kart çizilmemiş"));
+  kontrol(`${ad}: ${PANO_GORUNEN_KART} kart çizildi (yönetici kabuğuyla aynı)`,
+    pano !== null && pano.kartlar.length === PANO_GORUNEN_KART,
+    pano === null ? "pano yok" : `çizilen: ${pano.kartlar.length} → ${kartMetni}`);
+  kontrol(`${ad}: YENİ markanın kartı personelde de ÇİZİLDİ`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_YENI)), `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: markası BOŞ kart personelde de çizildi (fail-open)`,
+    pano !== null && pano.kartlar.some((x) => x.includes(PANO_MARKASIZ_ETIKET)),
+    `kartlar: ${kartMetni}`);
+  /* Sadeleştirilmiş müşteri kaydı `durum` taşımasaydı bu iki kontrol düşerdi — personel
+   * kabuğunda hiçbir kart gizlenmezdi. */
+  kontrol(`${ad}: AYRILMIŞ markanın kartı personelde de ÇİZİLMEDİ`,
+    pano !== null && !pano.panoMetni.includes(PANO_AYRILAN)
+      && !pano.kartlar.some((x) => x.includes("Giden Kart")),
+    pano === null ? "pano yok" : `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: DONDURULMUŞ markanın kartı personelde de ÇİZİLMEDİ`,
+    pano !== null && !pano.panoMetni.includes(PANO_DONUK)
+      && !pano.kartlar.some((x) => x.includes("Donuk Kart")),
+    pano === null ? "pano yok" : `kartlar: ${kartMetni}`);
+  kontrol(`${ad}: gizleme satırı personel kabuğunda da yazıldı (${PANO_GIZLENEN_KART} kart)`,
+    pano !== null && pano.gizliSatiri !== null
+      && pano.gizliSatiri.includes(`${PANO_GIZLENEN_KART} kart gizlendi`)
+      && pano.gizliSatiri.includes("silinmedi"),
+    pano === null ? "pano yok" : `satır: ${pano.gizliSatiri}`);
+
+  if (pano) console.log(`     personel panosundan: "${kartMetni.slice(0, 140)}…"`);
+}
+
 /* ── TARAYICIYI BUL ──────────────────────────────────────────────────────────── */
 /**
  * Chromium'un yeri MAKİNEDEN MAKİNEYE DEĞİŞİR. Yol sabit yazılıydı
@@ -1864,6 +2171,22 @@ async function calistir() {
           { durum: 401, govde: { error: "Yetkisiz." } },
         ],
       });
+    /* 14) OPERASYON PANOSU — ayrılmış/dondurulmuş markanın kartı ÇİZİLMİYOR, gizlenen
+     *     sayısı EKRANA YAZILIYOR. Süzgeci t118 çağırarak ölçüyor; aradaki bağ bir PROP
+     *     bağlantısı (`src/App.jsx` → `operasyonOrtakProps.jobs`) ve prop bağlantısını
+     *     hiçbir Node katmanı göremiyor. Dört durum da fixture'da temsil ediliyor,
+     *     ikisi fail-open kartı. */
+    const PANO_DEPOSU = { "marcus-os-son-sekme": "cekim-edit", "marcus-os-gizlilik": "0" };
+    await senaryo(tarayici, "operasyon panosu", SAHTE_YANIT_PANO(), 50,
+      ["Operasyon", "Tüm İşler"],
+      { yerelDepo: PANO_DEPOSU, etkilesim: panoEtkilesimi });
+    /* 15) AYNI PANO, PERSONEL KABUĞUNDA — `operasyonOrtakProps` iki yerde çiziliyor ve bu
+     *     projede üç kez bir yetenek yalnızca BİR role eklendi. Fixture bilerek EKSİK:
+     *     sunucu dar izinli personele müşteri kaydının yalnızca `{ id, ad, durum }`
+     *     üçlüsünü gönderiyor ve süzgeç tam o `durum` alanına bakıyor. */
+    await senaryo(tarayici, "personel panosu", SAHTE_YANIT_PANO_PERSONEL(), 50,
+      ["Panom", "Tüm İşler"],
+      { yerelDepo: PANO_DEPOSU, etkilesim: personelPanoEtkilesimi });
   } finally {
     await tarayici.close();
   }
@@ -1883,7 +2206,7 @@ async function calistir() {
    *
    * Sayıyı BİLEREK değiştirmek serbest — yeni kontrol eklerken bu sabit de artar. Yasak
    * olan, sayının KENDİLİĞİNDEN düşmesi ve kimsenin görmemesi. */
-  const BEKLENEN = 196;
+  const BEKLENEN = 235;
   if (gecen !== BEKLENEN) {
     console.log(`SONUÇ: ✗ ${gecen} kontrol çalıştı, ${BEKLENEN} bekleniyordu — kapsam DEĞİŞMİŞ.`);
     console.log("       Kontrol eklediysen bu sabiti de artır; artırmadıysan bir kontrol");

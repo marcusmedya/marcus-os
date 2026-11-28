@@ -54,6 +54,7 @@ import { markaEslestirici } from "../lib/marka-kilidi.js";
  * basılıyordu: oturumu düşen yönetici yalnızca "Yetkisiz." görüyor, ne sebebi ne
  * yapılacağı yazıyordu. Kural saf modülde — JSX'e gömülseydi hiçbir test çağıramazdı. */
 import { istekHatasi, hataMetni } from "../lib/istek-hatasi.js";
+import { aktifMarkaninIsleri } from "../lib/marka-aktifligi.js";
 import SistemSagligi from "./sistemSagligi.jsx";
 import StokMutabakat from "./stokMutabakat.jsx";
 /* Paylaşım türleri ve stok anahtarı TEK KAYNAKTAN. Bu iki tanım burada da ayrıca
@@ -10341,11 +10342,30 @@ export default function MarcusOS() {
    * Bu yüzden alanlar boş bir nesne üzerinden okunuyor. */
   const veriKaynagi = data || {};
 
+  /* AYRILMIŞ VE DONDURULMUŞ MARKANIN KARTLARI PANODA ÇİZİLMİYOR.
+   *
+   * Kural saf modülde (`lib/marka-aktifligi.js`) — JSX'e gömülse Node'dan çağrılamaz
+   * ve hiçbir test onu sınayamazdı; bu projede aynı sınıftan dört hata çıktı.
+   *
+   * KART SİLİNMİYOR: `cekimIsleri` alanına dokunulmuyor, hiçbir yazma yapılmıyor.
+   * Marka tekrar `aktif` ya da `yeni` yapılınca kartlar aynen geri gelir. Süzgeç
+   * fail-open: markası boş ya da müşteri listesinde eşleşmeyen kart GÖSTERİLİR.
+   *
+   * Gizlenen SAYISI da prop olarak gidiyor — pano onu EKRANA YAZIYOR. Sessizce düşen
+   * kart bu projede en pahalı hata sınıfı; "3 kart gizlendi" yazmayan bir süzgeç,
+   * kullanıcıya "işim kayboldu" dedirtirdi.
+   *
+   * Süzgeç YALNIZCA BURADA. Personel ekranının `jobs` prop'ları (iş raporu ve ücret
+   * hesabı, aşağıda) bilerek SÜZÜLMÜYOR: ayrılmış markada çalışmış freelancer'ın hak
+   * edişi oradan ödeniyor, süzülse ÖDEME KAYBOLURDU. */
+  const panoKartlari = aktifMarkaninIsleri(veriKaynagi.cekimIsleri, veriKaynagi.clients);
+
   const operasyonOrtakProps = {
     acilacakIsId: gidilecekIs,
     clients: veriKaynagi.clients || [],
     firmaAdi: veriKaynagi.firmaAdi,
-    jobs: veriKaynagi.cekimIsleri || [],
+    gizlenenKartSayisi: panoKartlari.gizlenen,
+    jobs: panoKartlari.gorunenler,
     markalasmaSurecleri: veriKaynagi.markalasmaSurecleri || [],
     onAddJob: addCekimIsi,
     onAddJobs: addCekimIsleri,
@@ -11638,12 +11658,19 @@ export default function MarcusOS() {
               onAddOdeme={addPersonelOdeme} onDeleteOdeme={deletePersonelOdeme}
               freelancerlar={data.freelancerlar || []}
               clients={data.clients || []}
+              /* BU İKİ `jobs` PROP'U BİLEREK SÜZÜLMÜYOR — Operasyon panosundaki
+               * marka süzgeci (`lib/marka-aktifligi.js`) buraya UYGULANMAZ.
+               * Burası freelancer'ın iş raporu ve ücret hesabı: ayrılmış ya da
+               * dondurulmuş markada çalışmış kişinin hak edişi bu listeden
+               * hesaplanıyor. Süzülürse ÖDEME EKRANDAN KAYBOLUR — kart gizlemek
+               * görünürlük kararı, ödeme kaydını gizlemek veri kaybıdır. */
               jobs={data.cekimIsleri || []}
               isUcretleri={data.isUcretleri || {}}
               isUcretDetaylari={data.isUcretDetaylari || {}}
               onAddFreelancer={addFreelancer} onUpdateFreelancer={updateFreelancer} onDeleteFreelancer={deleteFreelancer}
               aylikRapor={
                 <AylikIsRaporu
+                  /* Aynı sebep: aylık iş raporu da HAM listeyi okur (yukarıdaki nota bak). */
                   jobs={data.cekimIsleri || []}
                   ucretler={data.isUcretleri || {}}
                   onSaveUcret={setIsUcreti}
