@@ -52,7 +52,7 @@ npm run build; echo "ÇIKIŞ: $?"
 ```
 npm run test:acilis; echo "ÇIKIŞ: $?"
 ```
-Beklenen: `SONUÇ: 175 kontrol geçti, uygulama açılıyor.` ve `ÇIKIŞ: 0`.
+Beklenen: `SONUÇ: 235 kontrol geçti, uygulama açılıyor.` ve `ÇIKIŞ: 0`.
 **Bu adım tek başına siyah ekranı yakalar** — diğerlerinin hiçbiri uygulamayı çizmiyor.
 `dist/` yoksa test kendisi derler. Çıktıda `TARAYICI BULUNAMADI` yazıyorsa bu bir
 UYGULAMA hatası değil, ortamda Chromium yok demektir; `MARCUS_CHROMIUM=<yol>` ver.
@@ -66,12 +66,14 @@ ls api/*.js | wc -l
 ## Kapsamadığı şey — bunu raporda SÖYLE
 
 **Açılış artık ölçülüyor (4. adım) ve birkaç derin ekran da çiziliyor — ama hepsi değil.**
-On iki senaryo var: ilk kurulum · dashboard · müşteri detay paneli (üç sekme geçişiyle) ·
+On beş senaryo var: ilk kurulum · dashboard · müşteri detay paneli (üç sekme geçişiyle) ·
 sağlıklı marka · dar ekranda panel · Finans → Doğrulama · personel Finans sekmeleri ·
 yalnızca ödeme takvimi izni · dar ekranda Finans sekmeleri · Finans → Önümüzdeki Aylar ·
 dar ekranda Önümüzdeki Aylar · müşteri formu ızgarası (yeni müşteri formu AÇILIYOR ama
-DOLDURULMUYOR). Bunların DIŞINDAKİ hiçbir ekrana tıklanmıyor, kart açılmıyor, dosya
-yüklenmiyor. "Uygulama
+DOLDURULMUYOR) · yazma hatası uyarıları (Üyelikler ekranında 403 sonra 401: uyarı yığını,
+`alert` açılmaması, 401'de giriş ekranına alınma) · Operasyon panosu (kartlar ÇİZİLİYOR ve
+kategori sekmesi değiştiriliyor; kart AÇILMIYOR) · personel panosu (aynı pano ikinci
+kabukta). Bunların DIŞINDAKİ hiçbir ekrana tıklanmıyor, kart açılmıyor, dosya yüklenmiyor. "Uygulama
 açılıyor" ile "uygulama çalışıyor" arasındaki fark duruyor — başka bir düğmeyi ya da akışı
 değiştirdiysen bu zincir onu GÖRMEZ, raporda söyle.
 

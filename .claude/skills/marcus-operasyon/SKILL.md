@@ -93,6 +93,35 @@ panoda BOŞ görünüyordu. Görüntüyü zaten sunucu veriyor ve dosyayı `medy
 bir koşul Node'da çağrılamıyor**; bu projede aynı sınıftan dört hata çıktı, hepsi ancak
 sahada görüldü. Yeni bir görünürlük kuralı yazarken onu JSX'e gömme, saf bir fonksiyona koy.
 
+**AYRILMIŞ VE DONDURULMUŞ MARKANIN KARTLARI PANODA ÇİZİLMEZ — `lib/marka-aktifligi.js`.**
+Marka `durum`u dört değer alıyor (`aktif` · `yeni` · `donduruldu` · `ayrildi`); gizlenen
+yalnızca son ikisi. **`yeni` GÖRÜNÜR kalır** — bu kullanıcının açık kararı, "temizlik"
+diye listeye eklenmez. Kural `src/tema.jsx` → `computeLive` içindeki `activeClients`
+satırıyla **bilerek ikizdir** (paranın süzgeci ile panonun süzgeci ayrışmasın); biri
+değişirse diğeri de değişmek zorunda ve t118 ikisini aynı dört durum üzerinde
+karşılaştırıyor. Birleştirme ayrı bir iş (`marcus-design` §5).
+
+- **Kart SİLİNMİYOR, yalnızca çizilmiyor.** `cekimIsleri` alanına dokunulmuyor, hiçbir
+  yazma yapılmıyor; marka tekrar aktif/yeni yapılınca kartlar aynen geri gelir. Stok
+  motoru, aşama onarımı ve Drive tarafı belgedeki HAM listeyi okumaya devam ediyor.
+- **FAIL-OPEN.** Markası boş olan ya da müşteri listesinde eşleşmeyen ad taşıyan kart
+  **gösterilir**; müşteri listesi hiç gelmemişse (ilk render, süzülmüş rol) hiçbir kart
+  gizlenmez. Kart yalnızca markasının ayrıldığı/dondurulduğu KESİN bilindiğinde düşer —
+  `references/para.md`'nin dersi: markasız iş hiçbir yere düşmez ve sessizce kaybolur.
+  Ad eşleştirmesi uydurulmuyor, `markaninIdsi`'nin eşleştiricisi (`markaKaydi`,
+  `lib/marka-kilidi.js`) kullanılıyor.
+- **Süzgeç TEK yerde: `src/App.jsx` → `operasyonOrtakProps.jobs`.** İki kabuk (yönetici +
+  personel) oradan besleniyor. **Personel ekranının `jobs` prop'ları BİLEREK süzülmüyor**
+  (`Personel` ve `AylikIsRaporu`): ayrılmış markada çalışmış freelancer'ın hak edişi
+  oradan hesaplanıyor, süzülse ÖDEME KAYBOLURDU.
+- **Gizlenen kart SÖYLENİYOR.** Sayı prop olarak gidiyor (`gizlenenKartSayisi`) ve ekranda
+  "N kart gizlendi … markayı tekrar aktif yaptığında hepsi geri gelir" yazıyor. Sayı kart
+  listesinin TAMAMI hakkında, seçili kategori hakkında değil.
+- **Yeni iş formlarındaki marka seçicisi pasif markayı ÖNERMİYOR** (`YeniIsFormu`,
+  `TopluIsFormu`): açılan kart oluşur oluşmaz kaybolurdu. **Kart detay modalinde
+  süzülmüyor** — orada kartın kendi markası okunamaz hâle gelirdi ve `MarkaSeciciAlan`
+  "bu marka müşteri listende yok" uyarısını yanlış yere yazardı.
+
 **Slayt sayısı kategoriye bağlı — `enFazlaSlayt`.** Fotoğraf **tek görsellik**; çoklu
 gönderi Carousel'in işi (ikisi de çoklu olduğunda "kaydırmalı gönderi mi, ayrı postlar mı"
 ayrımı kayboluyor ve stok yanlış türe yazılıyordu). Diğer kategorilerde 30 slayt.
